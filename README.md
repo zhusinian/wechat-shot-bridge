@@ -152,7 +152,7 @@ sudo sysctl kernel.yama.ptrace_scope=0
 进入项目目录：
 
 ```bash
-cd /home/zhusinian/Code/wechat-shot-bridge
+cd ./
 ```
 
 安装基础构建依赖：
