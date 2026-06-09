@@ -3,7 +3,7 @@
 在 Ubuntu GNOME Wayland 下，通过系统快捷键触发微信 Linux 原生截图界面的桥接工具。
 
 这个项目不是第三方截图器，也不是模拟鼠标点击。它会把一个 helper 加载进微信进程，并在微信进程内调用已定位的原生截图入口，从而拉起微信自己的截图 UI。
-本产品完全由本人指挥+AI打造 Codex（100%） 如果在使用过程中产生问题请友好交流，因为开源只是觉得有人能用的上，基本功能也没什么问题，不喜勿喷。
+本产品完全由本人指挥+AI打造 Codex（100%） 如果在使用过程中产生问题请友好交流，因为开源只是觉得有人能用的上，基本功能也没什么问题。
 
 ## 免责声明
 
@@ -77,7 +77,7 @@ sudo sysctl kernel.yama.ptrace_scope=0
 /usr/bin/wechat
 ```
 
-2. 微信启东时执行一次：
+2. 微信启动时执行一次：
 ```bash
 ./build/bin/wechat-shot-bridge inject
 ```
@@ -134,14 +134,13 @@ sudo sysctl kernel.yama.ptrace_scope=0
 ```text
 .
 ├── CMakeLists.txt
+├── entry.conf                        # 默认截图入口配置
 ├── helper/
 │   └── wechat_hook.cpp              # 注入到微信进程内的 helper
 ├── scripts/
 │   ├── install-gnome-shortcut.sh    # 安装 GNOME 快捷键
-│   ├── install-wechat-preload-desktop.sh
-│   ├── start-wechat-with-helper.sh
-│   ├── write-entry-template.sh
-│   └── *.gdb                        # 逆向/捕获脚本
+│   ├── manage-wechat-launcher.sh    # 管理微信包装启动
+│   └── start-wechat-with-helper.sh   # 通过 LD_PRELOAD 启动微信
 └── src/
     ├── bridge.cpp                   # CLI、IPC、扫描、命令分发
     ├── injector.cpp                 # gdb + dlopen 注入
@@ -149,6 +148,12 @@ sudo sysctl kernel.yama.ptrace_scope=0
 ```
 
 ## 编译
+
+进入项目目录：
+
+```bash
+cd /home/zhusinian/Code/wechat-shot-bridge
+```
 
 安装基础构建依赖：
 
@@ -170,52 +175,12 @@ build/bin/wechat-shot-bridge
 build/lib/libwechat_shot_helper.so
 ```
 
-## 快速开始
+## 配置
 
-进入项目目录：
-
-```bash
-cd /home/zhusinian/Code/empty_project
-```
-
-确认微信进程：
-
-```bash
-./build/bin/wechat-shot-bridge status
-```
-
-如果显示 `helper: not injected`，先注入 helper：
-
-```bash
-./build/bin/wechat-shot-bridge inject
-```
-
-确认 helper 已注入：
-
-```bash
-./build/bin/wechat-shot-bridge status
-```
-
-触发截图：
-
-```bash
-./build/bin/wechat-shot-bridge trigger
-```
-
-如果没有反应，先在微信内手动触发一次原生截图，然后再次运行 `trigger`。
-
-## 配置文件
-
-配置文件路径：
+默认配置文件在项目根目录：
 
 ```text
-~/.config/wechat-shot-bridge/entry.conf
-```
-
-可通过脚本生成模板：
-
-```bash
-./scripts/write-entry-template.sh
+entry.conf
 ```
 
 当前已验证配置：
@@ -242,6 +207,64 @@ arg2=0
 | `object_field` | 从 owner 对象中读取 controller 指针的字段偏移。 |
 | `arg2` | 传给截图入口的第三个参数，当前为 `0`。 |
 
+## 使用方式
+
+推荐使用“包装启动 + 直接 trigger”，这样微信启动时会自动加载 helper，截图时只需要执行 `trigger`。
+
+### 方式一：包装启动 + 直接 trigger
+
+启用包装启动：
+
+```bash
+./scripts/manage-wechat-launcher.sh enable
+```
+
+关闭当前微信，重新从应用菜单或自启动打开微信。
+
+确认 helper 已加载：
+
+```bash
+./build/bin/wechat-shot-bridge status
+```
+
+触发截图：
+
+```bash
+./build/bin/wechat-shot-bridge trigger
+```
+
+恢复微信原生启动：
+
+```bash
+./scripts/manage-wechat-launcher.sh restore
+```
+
+### 方式二：原生启动 + 手动 inject
+
+如果不想修改微信启动项，可以保持微信原生启动：
+
+```bash
+/usr/bin/wechat
+```
+
+微信启动后手动注入 helper：
+
+```bash
+./build/bin/wechat-shot-bridge inject
+```
+
+触发截图：
+
+```bash
+./build/bin/wechat-shot-bridge trigger
+```
+
+如果注入被系统限制，需要临时放开 `ptrace`：
+
+```bash
+sudo sysctl kernel.yama.ptrace_scope=0
+```
+
 ## GNOME 快捷键
 
 安装系统快捷键：
@@ -256,70 +279,25 @@ arg2=0
 Alt + A
 ```
 
-可以修改脚本中的快捷键绑定后重新安装。
-
-## 启动与注入方式
-
-这里只保留两种推荐使用方式。
-
-### 原生启动 + 按需 inject
-
-微信保持普通启动：
-
-```bash
-/usr/bin/wechat
-```
-
-需要截图时：
-
-```bash
-./build/bin/wechat-shot-bridge inject
-./build/bin/wechat-shot-bridge trigger
-```
-
-如果注入被系统限制，需要先放开：
-
-```bash
-sudo sysctl kernel.yama.ptrace_scope=0
-```
-
-### 包装启动 + 直接 trigger
-
-启用包装启动：
-
-```bash
-./scripts/manage-wechat-launcher.sh enable
-```
-
-恢复原生启动：
-
-```bash
-./scripts/manage-wechat-launcher.sh restore
-```
-
-启用后，通过应用菜单或自启动打开微信时会自动加载 helper，之后只需要：
+快捷键触发的是：
 
 ```bash
 ./build/bin/wechat-shot-bridge trigger
 ```
 
-### 包装启动管理
+如果需要修改快捷键，编辑 `scripts/install-gnome-shortcut.sh` 中的 `SHORTCUT_BINDING` 后重新运行安装脚本。
 
-项目提供了一个统一脚本，用于启用包装启动、恢复原生启动和查看当前状态：
+## 脚本说明
 
-```bash
-./scripts/manage-wechat-launcher.sh enable
-./scripts/manage-wechat-launcher.sh restore
-./scripts/manage-wechat-launcher.sh status
-```
+`scripts/` 目录只保留日常使用脚本，不包含重新定位 offset 的逆向脚本。
 
-动作说明：
+| 脚本 | 作用 |
+| --- | --- |
+| `install-gnome-shortcut.sh` | 安装 GNOME 系统快捷键，默认绑定 `Alt + A`。 |
+| `manage-wechat-launcher.sh` | 管理微信包装启动，支持 `enable`、`restore`、`status`。 |
+| `start-wechat-with-helper.sh` | 通过 `LD_PRELOAD` 启动微信，供包装启动使用，也可手动执行。 |
 
-- `enable`：把用户级微信启动项和自启动项改为包装启动，实际执行 `scripts/start-wechat-with-helper.sh`。
-- `restore`：恢复为原生微信启动，即 `Exec=/usr/bin/wechat`。
-- `status`：查看当前用户级启动项和自启动项分别指向哪个 `Exec`。
-
-这个脚本修改的是：
+`manage-wechat-launcher.sh` 修改的是用户级 desktop 文件：
 
 ```text
 ~/.local/share/applications/wechat.desktop
@@ -328,51 +306,18 @@ sudo sysctl kernel.yama.ptrace_scope=0
 
 注意：
 
-- 即使你桌面上没有“微信图标”，这个脚本仍然可以生效。
-- 它依赖的是 desktop 启动项，而不是桌面快捷方式是否可见。
-- 如果你平时通过应用菜单启动微信，包装会生效。
-- 如果你平时直接在终端执行 `/usr/bin/wechat`，包装不会生效。
-- 如果你只想临时恢复普通启动，可以直接执行：
-
-```bash
-./scripts/manage-wechat-launcher.sh restore
-```
+- 如果你通过应用菜单或自启动打开微信，包装启动会生效。
+- 如果你直接在终端执行 `/usr/bin/wechat`，包装启动不会生效。
+- 这些脚本不能用于微信升级后自动检测新的 offset。
 
 ## 常用命令
 
-查看微信 PID：
-
 ```bash
 ./build/bin/wechat-shot-bridge pid
-```
-
-查看 helper 状态：
-
-```bash
 ./build/bin/wechat-shot-bridge status
-```
-
-查看模块基址：
-
-```bash
 ./build/bin/wechat-shot-bridge modules
-```
-
-注入 helper：
-
-```bash
 ./build/bin/wechat-shot-bridge inject
-```
-
-触发截图：
-
-```bash
 ./build/bin/wechat-shot-bridge trigger
-```
-
-扫描远程进程中的指针引用：
-
-```bash
 ./build/bin/wechat-shot-bridge scan-remote-ptr 0x12345678
 ```
 
@@ -404,48 +349,6 @@ getter_offset=0x47a0910
 ```
 
 这个调用通过 `g_idle_add_full` 投递到 GLib 主循环执行，避免从 helper socket 线程直接调用微信内部 UI 逻辑。
-
-## 迁移到其他 Ubuntu 设备
-
-可以迁移，但需要满足条件。
-
-目标设备要求：
-
-- 同为官方 Linux 微信 `4.1.1.4`。
-- `/opt/wechat/wechat` 构建版本一致。
-- 系统环境尽量同为 Ubuntu GNOME Wayland。
-- 安装 `cmake`、`g++`、`gdb`。
-
-推荐迁移方式：
-
-```bash
-git clone <your-repo-url>
-cd wechat-shot-bridge
-cmake -S . -B build
-cmake --build build
-./scripts/write-entry-template.sh
-```
-
-写入配置：
-
-```ini
-enabled=1
-module=/opt/wechat/wechat
-offset=0x47a42f0
-signature=async_glib_getter_field_null_i32
-getter_offset=0x47a0910
-object_field=0x10
-arg2=0
-```
-
-安装 preload 和快捷键：
-
-```bash
-./scripts/install-wechat-preload-desktop.sh
-./scripts/install-gnome-shortcut.sh "$PWD/build/bin/wechat-shot-bridge"
-```
-
-如果目标机器微信版本不同，需要重新定位 offset，不能直接使用当前配置。
 
 ## 故障排查
 
@@ -525,7 +428,6 @@ enabled=0
 - 微信升级后可能失效。
 - 错误地址可能导致微信崩溃。
 - 该项目不保证适用于所有发行版、桌面环境或微信版本。
-- 不建议在不了解风险的生产办公环境中直接使用未验证配置。
 
 ## 开发说明
 

@@ -2,6 +2,7 @@
 #include <cctype>
 #include <cstring>
 #include <dlfcn.h>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <link.h>
@@ -14,6 +15,8 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -224,11 +227,12 @@ std::string scan_pointer(uintptr_t value, size_t max_results = 200) {
 }
 
 std::string config_path() {
-    const char* home = getenv("HOME");
-    if (!home || !*home) {
-        return {};
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void*>(&config_path), &info) != 0 && info.dli_fname && *info.dli_fname) {
+        fs::path helper_path = fs::absolute(info.dli_fname);
+        return (helper_path.parent_path().parent_path().parent_path() / "entry.conf").string();
     }
-    return std::string(home) + "/.config/wechat-shot-bridge/entry.conf";
+    return "entry.conf";
 }
 
 std::map<std::string, std::string> read_config() {
@@ -269,7 +273,7 @@ std::string call_configured_entry() {
     const auto config = read_config();
     auto enabled = config.find("enabled");
     if (enabled == config.end() || enabled->second != "1") {
-        return "error: direct call is disabled; configure ~/.config/wechat-shot-bridge/entry.conf\n";
+        return "error: direct call is disabled; configure project entry.conf\n";
     }
 
     const auto module_it = config.find("module");
